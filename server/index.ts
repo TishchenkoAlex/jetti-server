@@ -32,6 +32,8 @@ import { jettiDB, tasksDB } from './routes/middleware/db-sessions';
 import * as swaggerDocument from './swagger.json';
 import * as swaggerUi from 'swagger-ui-express';
 import { logEvent } from './logger';
+import { createMcpRouter } from './mcp/router';
+import { executeMcpOperation } from './mcp/operations';
 
 export const ARGS: Record<string, any> = {};
 
@@ -48,6 +50,8 @@ const app = express();
 export const HTTP = httpServer.createServer(app);
 
 const root = './';
+const mcpRouter = createMcpRouter(process.env, executeMcpOperation);
+if (mcpRouter) app.use(mcpRouter);
 app.use(compression());
 app.use(cors());
 app.use(express.json({ limit: '50mb' }));

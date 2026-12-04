@@ -5,14 +5,16 @@
   "license": "MIT",
   "scripts": {
     "start3001": "tsc && node dist/server/index.js port=3001 DISABLED_LIST_LOG=true",
-    "start": "tsc && node dist/server/index.js DISABLED_LIST_LOG=true",
+    "start": "tsc && node scripts/start-jetti.cjs",
     "start_nodemon": "tsc && npx nodemon server/index.ts DISABLED_LIST_LOG=true",
     "tsc": "tsc",
+    "test:mcp": "node --test --require ts-node/register test/mcp-login.test.ts test/mcp-tools.test.ts test/mcp-oauth.test.ts",
     "build": "tsc && docker build -t eu.gcr.io/jetti-x100/jetti-api:latest . && docker push eu.gcr.io/jetti-x100/jetti-api:latest",
     "build2": "tsc && docker build -t x100jetti.azurecr.io/jetti-x100/jetti-api:latest . && docker push x100jetti.azurecr.io/jetti-x100/jetti-api:latest"
   },
   "private": true,
   "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
     "axios": "^0.21.1",
     "bull": "^3.20.0",
     "compression": "^1.7.4",
@@ -31,7 +33,8 @@
     "tarn": "^2.0.0",
     "tedious": "^9.2.3",
     "uuid": "^8.3.2",
-    "xml2js": "^0.4.23"
+    "xml2js": "^0.4.23",
+    "zod": "4.6.7"
   },
   "engines": {
     "node": ">=10.1.0"

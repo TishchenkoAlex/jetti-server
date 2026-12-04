@@ -18,7 +18,9 @@ Authorization: Bearer <jetti-jwt>
 
 ### Вход пользователя
 
-`POST /auth/login` принимает `email`, `token` и `timezoneOffset`. Поле `token` — токен Microsoft Graph: сервер запрашивает `/v1.0/me/`, а пользователя ищет в Jetti. Ответ содержит `account`, Jetti `token` и, если получена, `photo` в base64. Время жизни Jetti JWT — 72 часа.
+Сценарии подключения и переменные общей конфигурации описаны в [инструкции MCP](mcp.md).
+
+`POST /auth/login` принимает `token` Microsoft Graph и `timezoneOffset`. Сервер получает подтверждённый профиль из `/v1.0/me` и находит активного пользователя Jetti по `userPrincipalName`. Поле `email` поддерживается в теле для совместимости. Ответ содержит `account`, Jetti `token` и, если получена, `photo` в base64. Время жизни Jetti JWT составляет 72 часа.
 
 ```json
 {
@@ -27,6 +29,10 @@ Authorization: Bearer <jetti-jwt>
   "timezoneOffset": 0
 }
 ```
+
+Для подключения MCP клиент запрашивает `GET /auth/mcp-login`. Ответ `{ "enabled": true }` включает вход через существующее SPA-приложение Entra. Клиент отправляет `codeChallenge` (PKCE S256) в `POST /auth/mcp-login`. В ответе получает URL авторизации, `state` и параметры обмена кода. Запрос Entra использует `openid profile` и существующий Microsoft Graph `User.Read`. Попытка входит в силу на пять минут и привязана к процессу, который её выдал.
+
+После обмена кода клиент передаёт Graph access token в поле `token`, а ID-токен текущего входа и `state` в полях `mcpIdToken` и `mcpLoginState`. Сервер однократно извлекает ожидаемый `nonce`, проверяет ID-токен для регистрации Jetti, сверяет `oid` с ID профиля Graph и сохраняет связь с `Catalog.User`. Повторный вход с той же связью проходит успешно. Недействительное доказательство даёт HTTP 401, конфликт связи даёт HTTP 409, недоступное хранилище связи даёт HTTP 503. Вход без полей MCP доступен прежним клиентам и проходит без создания связи.
 
 `GET /auth/account` возвращает данные текущего пользователя. `POST /auth/refresh` требует действующий JWT и возвращает новый JWT и `account`; принимает `timezoneOffset` в теле. `GET /auth/subsystems` и `GET /auth/subsystems/menu` возвращают доступные подсистемы и меню.
 

@@ -12,6 +12,7 @@ export class UserPermissions {
     User: CatalogUser;
     Subsystems: { id: Ref, description: string }[];
     Roles: string[];
+    RoleIds: Ref[];
     UserGroups: Ref[];
     Documents: { DocType: DocumentTypes, read: boolean, write: boolean }[];
     Catalogs: { DocType: CatalogTypes, read: boolean, write: boolean }[];
@@ -45,7 +46,8 @@ export const getUserPermissions = async (user: CatalogUser): Promise<UserPermiss
     const PermissionsData = await sdba.manyOrNone<UserPermissionsRow>(PermissionsQuery, [result.User.id, result.User.isAdmin]);
     result.Subsystems = PermissionsData.filter(e => e.kind === 'Subsystem').map(k => ({ id: k.id, description: k.description }));
     result.UserGroups = PermissionsData.filter(e => e.kind === 'UserOrGroup' && e.id !== user.id).map(k => k.id);
-    result.Roles = PermissionsData.filter(e => e.kind === 'Role').map(k => k.description);
+    const roles = PermissionsData.filter(e => e.kind === 'Role');
+    result.Roles = roles.map(role => role.description);
     result.Documents = PermissionsData.filter(e => e.kind === 'Document').map(k => (
         { DocType: k.DocType as DocumentTypes, read: !!k.read, write: !!k.write }
     ));
@@ -64,6 +66,7 @@ export const getUserPermissions = async (user: CatalogUser): Promise<UserPermiss
         }
     }
 
+    result.RoleIds = roles.filter(role => result.Roles.includes(role.description)).map(role => role.id);
     return result;
 };
 

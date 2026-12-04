@@ -82,7 +82,7 @@ export const RegisteredServerDocument: RegisteredDocumentType[] = [
 ];
 
 export async function createDocumentServer<T extends DocumentBaseServer>
-  (type: string, document: IFlatDocument | undefined, tx: MSSQL) {
+  (type: string, document: IFlatDocument | undefined, tx: MSSQL, options?: { metadataOnly?: boolean }) {
   let result: T;
 
   const isDynamic = RegisteredDocuments().get(type)?.dynamic;
@@ -97,7 +97,7 @@ export async function createDocumentServer<T extends DocumentBaseServer>
     result = createDocument<T>(type, document);
   }
 
-  if (result.selfCreated && await result.selfCreated(tx, document)) {
+  if (!options?.metadataOnly && result.selfCreated && await result.selfCreated(tx, document)) {
     await putCommonCommands(result, tx);
     await setReadonly(result, tx);
     const props = result.Props();
@@ -108,7 +108,7 @@ export async function createDocumentServer<T extends DocumentBaseServer>
 
   result['serverModule'] = {};
 
-  if (result['serverModuleProto']) {
+  if (!options?.metadataOnly && result['serverModuleProto']) {
     const func = new Function('tx', result['serverModuleProto']);
     result['serverModule'] = func.bind(result, tx)() || {};
     const onCreate: (tx: MSSQL) => Promise<T> = result['serverModule']['onCreate'];
@@ -161,7 +161,7 @@ export async function createDocumentServer<T extends DocumentBaseServer>
           Prop.copyTo.push(item);
         }
       }
-      if (Operation && Operation.module) {
+      if (!options?.metadataOnly && Operation && Operation.module) {
         Prop.module = Operation.module;
         const func = new Function('tx', Operation.module);
         result['serverModule'] = func.bind(result, tx)() || {};
@@ -171,7 +171,7 @@ export async function createDocumentServer<T extends DocumentBaseServer>
       }
     }
   }
-  if (!Operation && result.onCreate) await result.onCreate(tx);
+  if (!options?.metadataOnly && !Operation && result.onCreate) await result.onCreate(tx);
 
   setRequiredProps(Props, true, ['company']);
   // protect against mutate

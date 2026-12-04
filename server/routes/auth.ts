@@ -15,8 +15,15 @@ import { DocumentOptions, INoSqlDocument, IJWTPayload } from 'jetti-middle';
 import { createForm } from '../models/Forms/form.factory';
 import { CatalogOperationGroup } from '../models/Catalogs/Catalog.Operation.Group';
 import { Contour } from '../models/contour';
+import {
+  bindMcpLoginIdentity, createMcpLoginChallenges, createMcpLoginVerifier, EntraIdentity, readMcpLoginConfig
+} from './utils/mcp-login';
+import { mcpBrowserFlows } from '../mcp/authorization';
 
 export const router = express.Router();
+const mcpLoginConfig = readMcpLoginConfig(process.env);
+const verifyMcpIdToken = mcpLoginConfig && createMcpLoginVerifier(mcpLoginConfig);
+const mcpLoginChallenges = mcpLoginConfig && createMcpLoginChallenges(mcpLoginConfig);
 
 function getUserEnviroment(user: CatalogUser) {
   return {
@@ -50,10 +57,7 @@ async function getUserIdByEmail(email: string) {
 
 async function getUserIdByAccountEntraID(id: string) {
   if (!id) return null;
-  const normalizeId = () => {
-    const [base] = id.split('#ext#');
-    return `${base.replace('@', '_')}#ext#@sushimasternet.onmicrosoft.com`;
-  }
+  const entraAccount = /#ext#@/i.test(id) ? id : `${id.replace('@', '_')}#ext#@sushimasternet.onmicrosoft.com`;
   const query = `
   SELECT TOP 1
     u.id 
@@ -62,30 +66,80 @@ async function getUserIdByAccountEntraID(id: string) {
     INNER JOIN dbo.[Catalog.Person.v] pers WITH (NOEXPAND) 
       ON u.[Person] = pers.id AND
       pers.AccountEntraID = @p1`;
-  const qRes = await sdba.oneOrNone<{ id: string }>(query, [normalizeId()]);
+  const qRes = await sdba.oneOrNone<{ id: string }>(query, [entraAccount]);
 
   return qRes?.id ?? null;
 }
 
+router.get('/mcp-login', (_req, res) => {
+  res.set('Cache-Control', 'no-store').json({ enabled: !!mcpLoginConfig });
+});
+
+router.post('/mcp-login', (req, res) => {
+  if (!mcpLoginChallenges) return res.sendStatus(404);
+  const request = req.body?.request;
+  const mcpRequest = request === undefined ? undefined : mcpBrowserFlows.describe(request);
+  if (request !== undefined && !mcpRequest) {
+    return res.status(410).json({ message: 'The MCP request has expired. Start it again from the chat.' });
+  }
+  try {
+    const challenge = mcpLoginChallenges.create(req.body?.codeChallenge, mcpRequest ? request : undefined);
+    if (!challenge) return res.status(400).json({ message: 'A valid PKCE challenge is required.' });
+    return res.set('Cache-Control', 'no-store').json({ ...challenge, mcpRequest });
+  } catch {
+    return res.status(429).json({ message: 'Too many pending Jetti sign-ins. Try again shortly.' });
+  }
+});
+
 router.post('/login', async (req, res, next) => {
   try {
-    const mail = req.body.email;
-    const user = await getUser(mail);
-    if (!user) { return res.status(401).json({ message: 'Auth failed' }); }
-
-    const instance = axios.create({ baseURL: 'https://graph.microsoft.com' });
-    instance.defaults.headers.common['Authorization'] = `Bearer ${req.body.token}`;
-    const me = (await instance.get('/v1.0/me/')).data;
+    const { token: graphToken, mcpIdToken, mcpLoginState, timezoneOffset } = req.body || {};
+    if (typeof graphToken !== 'string' || !graphToken || graphToken.length > 24000) {
+      return res.status(401).json({ message: 'Auth failed' });
+    }
+    const graph = axios.create({ baseURL: 'https://graph.microsoft.com', timeout: 5000, maxRedirects: 0 });
+    graph.defaults.headers.common['Authorization'] = `Bearer ${graphToken}`;
+    let me: { id: string; userPrincipalName: string; displayName: string };
+    try {
+      me = (await graph.get('/v1.0/me', { params: { $select: 'id,userPrincipalName,displayName' } })).data;
+    } catch (error) {
+      if (error?.response?.status === 401 || error?.response?.status === 403) {
+        return res.status(401).json({ message: 'Auth failed' });
+      }
+      return res.status(503).json({ message: 'Microsoft Entra sign-in is unavailable.' });
+    }
+    if (typeof me?.userPrincipalName !== 'string' || !me.userPrincipalName) {
+      return res.status(401).json({ message: 'Auth failed' });
+    }
+    let identity: EntraIdentity | undefined;
+    let mcpRequest: string | undefined;
+    if (mcpLoginState !== undefined || mcpIdToken !== undefined) {
+      if (!verifyMcpIdToken || typeof mcpIdToken !== 'string' || !mcpIdToken || mcpIdToken.length > 24000) {
+        return res.status(401).json({ message: 'MCP identity verification failed.' });
+      }
+      const challenge = mcpLoginChallenges?.consume(mcpLoginState);
+      if (!challenge) return res.status(401).json({ message: 'The MCP sign-in challenge has expired.' });
+      mcpRequest = challenge.request;
+      try {
+        identity = await verifyMcpIdToken(mcpIdToken, me.id, challenge.nonce);
+      } catch {
+        return res.status(401).json({ message: 'MCP identity verification failed.' });
+      }
+    }
+    const user = await getUser(me.userPrincipalName);
+    if (!user || user.type !== 'Catalog.User' || user.deleted || user.isfolder || !user.code) {
+      return res.status(401).json({ message: 'Auth failed' });
+    }
 
     let photo;
     try {
-      const photoArraybuffer = (await instance.get('/v1.0/me/photos/48x48/$value', { responseType: 'arraybuffer' })).data;
+      const photoArraybuffer = (await graph.get('/v1.0/me/photos/48x48/$value', { responseType: 'arraybuffer' })).data;
       photo = Buffer.from(photoArraybuffer, 'binary').toString('base64');
     } catch { }
 
     const payload: IJWTPayload = {
-      timezoneOffset: req.body.timezoneOffset,
-      email: user.code ?? me.userPrincipalName,
+      timezoneOffset,
+      email: user.code,
       description: me.displayName,
       isAdmin: user.isAdmin === true,
       roles: await getUserRoles(user),
@@ -94,7 +148,23 @@ router.post('/login', async (req, res, next) => {
 
     const token = jwt.sign(payload, JTW_KEY, { expiresIn: '72h' });
 
-    return res.json({ account: payload, token, photo });
+    if (identity) {
+      const confirmedIdentity = identity;
+      let linked = false;
+      const db = new MSSQL(JETTI_POOL, { redactSqlErrors: true });
+      try {
+        await db.tx(async tx => { linked = await bindMcpLoginIdentity(tx, confirmedIdentity, user.id); });
+      } catch {
+        return res.status(503).json({ message: 'Jetti MCP identity binding is unavailable.' });
+      }
+      if (!linked) return res.status(409).json({ message: 'This Entra identity is already linked to another Jetti account.' });
+    }
+    let mcpRedirect: string | undefined;
+    if (identity && mcpRequest) {
+      mcpRedirect = mcpBrowserFlows.complete(mcpRequest, identity);
+      if (!mcpRedirect) return res.status(410).json({ message: 'The MCP request has expired. Start it again from the chat.' });
+    }
+    return res.json({ account: payload, token, photo, ...(mcpRedirect ? { mcpRedirect } : {}) });
   } catch (err) { next(err); }
 });
 
