@@ -26,8 +26,15 @@ export const SERVICE_ACCOUNTS = (process.env.SERVICE_ACCOUNTS || 'exchange@sushi
 export const CONTOUR_EDIT_ALLOWED_EMAILS = (process.env.CONTOUR_EDIT_ALLOWED_EMAILS ?? '')
   .split(',').map(email => email.trim().toLowerCase()).filter(Boolean);
 
-const DB_PORT = parseInt(process.env.DB_PORT as string, undefined);
+export const MCP_ENV ={
+  JETTI_MCP_URL: 'https://sm.jetti-app.com/mcp',
+  JETTI_MCP_SIGNING_KEY: 'xExwpu0ZnYEihaGIwpAVbPyGcjxl9hpQYL9YPFQFBqLFEPpguzAZ1kJgL5uhXYDG',
+  JETTI_MCP_ENTRA_TENANT: 'b91c98b1-d543-428b-9469-f5f8f25bc37b',
+  JETTI_MCP_LINK_CLIENT_ID: '8497b6af-a0c3-4b55-9e60-11bc8ff237e4',
+  JETTI_MCP_LINK_REDIRECT_URI: 'https://x100-jetti.web.app/auth-callback-v2',
+};
 
+const DB_PORT = parseInt(process.env.DB_PORT as string, undefined);
 export let LINK = process.env.LINK || "https://x100-jetti.web.app";
 export let REDIS_DB_HOST = process.env.REDIS_DB_HOST!;
 export let REDIS_DB_AUTH = process.env.REDIS_DB_AUTH;

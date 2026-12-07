@@ -11,7 +11,7 @@ import { Server as SocketIO } from 'socket.io';
 import { createAdapter } from 'socket.io-redis';
 import { RedisClient } from 'redis';
 
-import { REDIS_DB_HOST, REDIS_DB_AUTH, DB_NAME, REDIS_DB_PORT, CONTOUR, APP_VERSION } from './env/environment';
+import { REDIS_DB_HOST, REDIS_DB_AUTH, DB_NAME, REDIS_DB_PORT, CONTOUR, APP_VERSION, MCP_ENV } from './env/environment';
 import { updateDynamicMeta } from './models/Dynamic/dynamic.common';
 import { Global } from './models/global';
 import { SQLGenegatorMetadata } from './fuctions/SQLGenerator.MSSQL.Metadata';
@@ -50,7 +50,7 @@ const app = express();
 export const HTTP = httpServer.createServer(app);
 
 const root = './';
-const mcpRouter = createMcpRouter(process.env, executeMcpOperation);
+const mcpRouter = createMcpRouter(MCP_ENV, executeMcpOperation);
 if (mcpRouter) app.use(mcpRouter);
 app.use(compression());
 app.use(cors());
