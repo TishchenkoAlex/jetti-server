@@ -3,7 +3,7 @@ import { getUserRoles } from './../fuctions/UsersPermissions';
 import * as express from 'express';
 import axios from 'axios';
 import * as jwt from 'jsonwebtoken';
-import { JTW_KEY } from '../env/environment';
+import { JTW_KEY, MCP_ENV } from '../env/environment';
 import { authHTTP } from './middleware/check-auth';
 import { CatalogUser } from '../models/Catalogs/Catalog.User';
 import { MSSQL } from '../mssql';
@@ -21,7 +21,7 @@ import {
 import { mcpBrowserFlows } from '../mcp/authorization';
 
 export const router = express.Router();
-const mcpLoginConfig = readMcpLoginConfig(process.env);
+const mcpLoginConfig = readMcpLoginConfig(MCP_ENV);
 const verifyMcpIdToken = mcpLoginConfig && createMcpLoginVerifier(mcpLoginConfig);
 const mcpLoginChallenges = mcpLoginConfig && createMcpLoginChallenges(mcpLoginConfig);
 
