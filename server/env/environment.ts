@@ -5,7 +5,7 @@ import { readMcpEnv } from '../mcp/config';
 dotenv();
 export type ConnectionConfigAndPool = ConnectionConfig & { pool: { min: number, max: number, idleTimeoutMillis: number } };
 
-export const APP_VERSION = process.env.APP_VERSION || '1.0.12';
+export const APP_VERSION = process.env.APP_VERSION || '1.0.13';
 export const CONTOUR = parseInt(process.env.CONTOUR || "1");
 export const DB_NAME = process.env.DB_NAME!;
 export const JETTI_IS_HOST = process.env.JETTI_IS_HOST || 'http://localhost:3500';
@@ -228,6 +228,9 @@ export function getEnvironment() {
       sqlConfigMeta,
       sqlConfigExchange,
       sqlConfigMirrorContour
-    }
+    },
+    MCP_ENV,
+    DEBUG_MODE,
+    DEBUG_EXCLUDED_ROLES,
   }
 }
